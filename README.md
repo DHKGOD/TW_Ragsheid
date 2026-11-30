@@ -20,5 +20,8 @@ data/        Formosa-bench 政府題組範例和完整題組連結
 
 ## 來源
 
-- [原版 RAGShield](https://github.com/ksrpatil/ragshield) 的 `ragshield_v2_claim_extraction.py`，此處保留數值擷取、主張比對和時間核對。
+- [原版 RAGShield](https://github.com/ksrpatil/ragshield)，起始程式取自版本 `cb136ed`，沿用原作者的 MIT 授權。
+  - `ragshield_v2_claim_extraction.py` 保留數值擷取、主張比對和時間核對核心。
+  - `ragshield_v2_irs_extract.py` 是原作者的 IRS PDF 轉文字工具，使用 PyMuPDF。這次用的 Formosa-bench 已是 JSONL。
+  - `requirements.txt` 是原作者的依賴清單。
 - [Formosa-bench 政府題組](https://huggingface.co/datasets/lianghsun/Formosa-bench/blob/main/data/government.jsonl)。
