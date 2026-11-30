@@ -2,15 +2,23 @@
 
 輔大資工畢業專題。我們以 RAGShield 為基礎，做一個能讀懂繁體中文數字的政府資料問答 Demo。
 
-## Round 1 要做什麼
+## 專案怎麼放
 
-1. **數字正規化**：把「一萬」、「1.2 萬元」、民國年份和英文數字轉成統一格式。
-2. **接政府題庫**：用 Formosa-bench 的 government 題組，讓 RAGShield 讀正確選項，再統計有幾題的數字能成功轉換。
-3. **做試用網頁**：讓老師輸入數字或問題，頁面顯示結果和資料來源。
+```text
+website/     網頁資料夾，先留空
+ragshield/   原作者的數值擷取與驗證核心，附 MIT 授權
+data/        Formosa-bench 政府題組範例和完整題組連結
+```
 
-請到 Issues 選一項，做完時留一個可以試跑的例子或畫面。
+使用者從網頁輸入問題，主程式從 `data/` 讀取資料、處理數字，再把查到的結果和來源回傳給網頁。現在是分工用的起始版本。
 
-## 參考資料
+## Round 1 分工
 
-- [原版 RAGShield](https://github.com/ksrpatil/ragshield)
-- [Formosa-bench 政府題組](https://huggingface.co/datasets/lianghsun/Formosa-bench/blob/main/data/government.jsonl)
+1. [做出能讀懂中文數字的辨識程式](https://github.com/DHKGOD/TW_Ragsheid/issues/1)，先讓 `一萬` 能轉成 `10000`。
+2. [做網站查詢入口](https://github.com/DHKGOD/TW_Ragsheid/issues/2)，把網頁放在 `website/`。
+3. [把 RAGShield 主程式整理到能跑](https://github.com/DHKGOD/TW_Ragsheid/issues/3)，串起數字辨識和政府題組。
+
+## 來源
+
+- [原版 RAGShield](https://github.com/ksrpatil/ragshield) 的 `ragshield_v2_claim_extraction.py`，此處保留數值擷取、主張比對和時間核對。
+- [Formosa-bench 政府題組](https://huggingface.co/datasets/lianghsun/Formosa-bench/blob/main/data/government.jsonl)。
