@@ -29,14 +29,17 @@ class SemanticRetriever:
                 if self.vectors is None:
                     documents = [f"{TOPICS[row.topic].entity} {TOPICS[row.topic].attribute}\n{row.title}\n{row.text}"
                                  for row in self.passages]
-                    self.vectors = [unit_vector(vector) for vector in self.embed(documents)]
-                    if len(self.vectors) != len(self.passages):
-                        self.vectors = None
-                        raise ValueError("文件與向量數量不一致")
-            query_vector = unit_vector(self.embed([question])[0])
+                    vectors = [unit_vector(vector) for vector in self.embed(documents)]
+                    if len(vectors) != len(self.passages) or len({len(vector) for vector in vectors}) != 1:
+                        raise ValueError("文件的向量數量或維度不一致。")
+                    # 確認整批資料都能使用再存入快取，讓暫時失敗的請求可以重試。
+                    self.vectors = vectors
+                vectors = self.vectors
+            query_vector, = self.embed([question])
+            query_vector = unit_vector(query_vector)
             # 向量都正規化後，內積就是餘弦相似度。這裡比對整個文件庫。
-            scores = [fsum(a * b for a, b in zip(query_vector, vector, strict=True)) for vector in self.vectors]
-        except (TypeError, IndexError, ValueError) as error:
+            scores = [fsum(a * b for a, b in zip(query_vector, vector, strict=True)) for vector in vectors]
+        except (TypeError, ValueError, OverflowError) as error:
             raise ModelUnavailable("無法比較問題和文件的搜尋向量。") from error
         positions = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)
         return [self.passages[index] for index in positions[:self.limit]]

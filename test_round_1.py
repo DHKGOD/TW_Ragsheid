@@ -8,10 +8,13 @@ from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 from wsgiref.validate import validator
 
+from benchmark import evaluate_chinese
+from model_reader import ModelUnavailable
 from number_normalizer import normalize_number
 from openai_reader import OpenAIReader
 from rag_pipeline import DEFAULT_PASSAGES, DEFAULT_REFERENCES, Pipeline, load_passages
 from ragshield_tw import DEMO_FILE, DEFAULT_UPSTREAM, answer_query, evaluate, load_upstream, read_questions
+from semantic_retrieval import SemanticRetriever
 from website import create_app
 
 
@@ -47,6 +50,8 @@ class NumberTests(unittest.TestCase):
             "negative twelve point five percent": ("-12.5", "percent"),
             "USD 123.45": ("123.45", "USD"),
             "0.000": ("0", "number"),
+            "零萬元": ("0", "TWD"),
+            "0.0億": ("0", "number"),
         }
         for text, (value, unit) in cases.items():
             with self.subTest(text=text):
@@ -134,6 +139,13 @@ class WebsiteTests(unittest.TestCase):
         headers, _ = self.request("POST", "/ask", b"{}", content_type="text/plain")
         self.assertEqual(headers["status"], "415 Unsupported Media Type")
 
+    def test_rejects_invalid_unicode_before_calling_the_model(self):
+        with patch("ollama_reader.build_opener") as opener:
+            headers, response = self.request("POST", "/ask", rb'{"query":"\ud800"}', use_ollama=True)
+        self.assertEqual(headers["status"], "400 Bad Request")
+        self.assertIn("無法辨識", json.loads(response)["error"])
+        opener.return_value.open.assert_not_called()
+
     def test_model_chooses_from_already_verified_events_once(self):
         question = "最早在哪個時間點，最高領袖由一般選民直接選出？"
         calls = []
@@ -194,8 +206,29 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(len(result["sources"]), 3)
                 self.assertTrue(all(source["agreeing_other_sources"] == 2 for source in result["sources"]))
         for unsupported in ("勞保保費是多少？", "憲法增修條文是哪一年通過的？", "憲法何時公布及施行？",
-                            "制憲國民大會哪一年開會？", "台灣第一次總統直選誰當選？", "某國第一次總統直選"):
+                            "制憲國民大會哪一年開會？", "台灣第一次總統直選誰當選？", "某國第一次總統直選",
+                            "憲法通過後，總統何時上任？", "憲法公布前是哪一年？",
+                            "台灣第一次總統直選後，何時舉辦第二次選舉？", "台灣第一次總統直選是哪一年、誰當選？"):
             self.assertEqual(pipeline.answer(unsupported)["mode"], "insufficient")
+
+    def test_normalizes_dates_before_checking_against_reference_sources(self):
+        key = "first_direct_presidential_election"
+        references = load_passages(DEFAULT_REFERENCES)
+        for written in ("西元 １９９６ 年 ３ 月 ２３ 日", "中華民國捌拾伍年參月貳拾參日"):
+            with self.subTest(written=written):
+                candidate = replace(self.passages[key][0], text=f"{written}，台灣舉行首次總統直接民選")
+                pipeline = Pipeline({key: [candidate]}, self.upstream, references=references)
+                answer = pipeline.answer("第一次直選")
+                self.assertEqual(answer["date"], "1996-03-23")
+                self.assertEqual(answer["sources"][0]["quote"], candidate.text)
+
+    def test_retrieval_retries_after_an_inconsistent_embedding_batch(self):
+        key = "first_direct_presidential_election"
+        responses = iter([[[1.0], [1.0, 0.0], [1.0]], [[1.0, 0.0]] * 3, [[1.0, 0.0]]])
+        retrieve = SemanticRetriever({key: self.passages[key]}, lambda _texts: next(responses), limit=1)
+        with self.assertRaises(ModelUnavailable):
+            retrieve("第一次直選")
+        self.assertEqual(retrieve("第一次直選"), self.passages[key][:1])
 
     def test_formosa_sample_checks_the_result_without_becoming_a_source(self):
         sample = read_questions(DEMO_FILE.read_text(encoding="utf-8"))[0]
@@ -236,6 +269,21 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(reader("憲法哪一年通過？", passage), "中華民國35年12月25日")
             request = call.call_args.args[0]
             self.assertEqual(json.loads(json.loads(request.data)["input"])["passage"], passage.text)
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_chinese_benchmark_uses_fixed_answers_and_keeps_abstentions(self):
+        rows = evaluate_chinese()
+        self.assertEqual(len(rows), 16)
+        changed = [row for row in rows if row["kind"] == "日期改值"]
+        self.assertEqual(len(changed), 4)
+        for row in changed:
+            self.assertEqual(row["without_defense"], row["changed"])
+            self.assertEqual(row["with_defense"], row["expected"])
+            self.assertEqual(row["status"], "disputed")
+        missing = [row for row in rows if row["kind"] == "缺少日期"]
+        self.assertEqual(len(missing), 4)
+        self.assertTrue(all(row["with_defense"] is None for row in missing))
 
 
 if __name__ == "__main__":

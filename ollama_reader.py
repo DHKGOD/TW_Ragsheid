@@ -1,5 +1,6 @@
 """呼叫桌機上的 Ollama。問題和文件片段都留在本機。"""
 
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -77,7 +78,7 @@ class OllamaReader:
             raise ModelUnavailable(f"Ollama 在{action}時回傳 HTTP {error.code}。") from error
         except TimeoutError as error:
             raise ModelUnavailable("本機 Ollama 處理逾時，請稍後再試。") from error
-        except (URLError, ValueError) as error:
+        except (URLError, HTTPException, ValueError) as error:
             raise ModelUnavailable("無法取得本機 Ollama 的回應。請確認 Ollama 已安裝並啟動。") from error
 
     def embed(self, texts):

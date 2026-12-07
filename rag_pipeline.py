@@ -50,10 +50,15 @@ TOPICS = {
     ),
 }
 DATE_QUESTION = re.compile(r"何時|何年|何日|什麼時候|甚麼時候|幾時|哪一?年|哪一?天|哪一?日|哪個月|幾年|幾月|幾號|幾日|日期|年份")
-OUTSIDE_SCOPE = re.compile(r"增修|臨時條款|修憲|距今|相隔|第[0-9一二三四五六七八九十百]+條|(?:第[二三四五六七八九2-9]次)(?:總統)?直選")
-DATE_NUMBER = r"[0-9０-９〇○零一二兩三四五六七八九十百千廿卅元]+"
+# 避免把「直選後發生什麼事」或「何時、誰當選」誤判成單一事件的日期。
+OUTSIDE_SCOPE = re.compile(
+    r"增修|臨時條款|修憲|距今|相隔|多久|誰|哪一?位|第[0-9一二三四五六七八九十百]+條"
+    r"|第[二三四五六七八九十2-9][二三四五六七八九十0-9]*次(?:總統)?(?:直選|選舉)"
+    r"|(?:通過|公布|施行|直選|民選|投票|選舉)(?:之|以)?[前後]"
+)
+DATE_NUMBER = r"[0-9０-９〇○零一二兩三四五六七八九十百千廿卅卌元壹貳參肆伍陸柒捌玖拾佰仟]+"
 DATE_PATTERN = re.compile(
-    rf"(?:(?P<roc>(?:中華)?民國\s*{DATE_NUMBER})|(?:西元\s*)?(?P<ad>(?<!\d)[0-9]{{4}}))"
+    rf"(?:(?P<roc>(?:中華)?民國\s*{DATE_NUMBER})|(?:西元\s*)?(?P<ad>(?<!\d)[0-9０-９]{{4}}))"
     rf"\s*年\s*(?P<month>{DATE_NUMBER})\s*月\s*(?P<day>{DATE_NUMBER})\s*日"
 )
 
@@ -141,8 +146,10 @@ class Pipeline:
             return {"mode": "number", "normalized": number.to_dict()}
 
         query = unicodedata.normalize("NFKC", question)
+        if OUTSIDE_SCOPE.search(query):
+            return {"mode": "insufficient", "sources": [], "reader": self.reader_name}
         matches = [key for key in self.passages if self._matches_topic(key, query)]
-        if len(matches) > 1 or OUTSIDE_SCOPE.search(query):
+        if len(matches) > 1:
             return {"mode": "insufficient", "sources": [], "reader": self.reader_name}
         if matches:
             candidates = self.passages[matches[0]]
@@ -239,8 +246,6 @@ class Pipeline:
     @staticmethod
     def _matches_topic(key, question):
         topic = TOPICS[key]
-        if OUTSIDE_SCOPE.search(question):
-            return False
         if not DATE_QUESTION.search(question):
             # 使用者也能只輸入事件名稱。比對完整短語，避免把「誰當選」當成日期問題。
             short_query = re.sub(r"\s+", "", question).rstrip("？?。！!")

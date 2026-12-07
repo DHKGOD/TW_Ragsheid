@@ -1,5 +1,6 @@
-"""選用模型時，每次只給模型一段已檢索的政府文件。"""
+"""呼叫 OpenAI 取得搜尋向量、事件選擇或單篇文件的日期。"""
 
+from http.client import HTTPException
 import json
 from math import isfinite
 from urllib.error import HTTPError, URLError
@@ -26,7 +27,7 @@ class OpenAIReader:
                 return json.load(response)
         except HTTPError as error:
             raise ModelUnavailable(f"模型服務回傳 HTTP {error.code}。") from error
-        except (URLError, TimeoutError, ValueError) as error:
+        except (URLError, TimeoutError, HTTPException, ValueError) as error:
             raise ModelUnavailable("無法連線到模型服務或讀取回應。") from error
 
     def embed(self, texts):

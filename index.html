@@ -95,7 +95,8 @@
 
     async function check(query) {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 45000);
+      // 第一次使用向量搜尋時，後端會依序處理資料、問題和事件判斷。
+      const timeout = setTimeout(() => controller.abort(), 110000);
       submit.disabled = true;
       result.hidden = false;
       resultTitle.textContent = 'Result';
@@ -137,7 +138,8 @@
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (input.value.trim()) check(input.value.trim());
+      const query = input.value.trim();
+      if (query && !submit.disabled) check(query);
     });
     examples.addEventListener('click', (event) => {
       const query = event.target.dataset.query;

@@ -21,7 +21,7 @@ from semantic_retrieval import SemanticRetriever
 
 
 MAX_REQUEST_BODY = 4096
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 GET_ROUTES = {"/", "/api/status", "/api/dataset"}
 POST_ROUTES = {"/ask", "/api/query"}
 
@@ -50,7 +50,13 @@ def read_query(environ):
     query = body.get("query") if isinstance(body, dict) else None
     if not isinstance(query, str) or not 0 < len(query.strip()) <= 400:
         raise ValueError("請輸入 400 字以內的問題或數字。")
-    return query.strip()
+    query = query.strip()
+    # JSON 跳脫字元可能解出不成對的 Unicode 字元，先拒絕以免模型請求編碼失敗。
+    try:
+        query.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError("問題含有無法辨識的字元。") from error
+    return query
 
 
 class Website:
@@ -174,6 +180,8 @@ def main():
     parser.add_argument("--embedding-search", action="store_true", help="未知問法先以語意向量選出候選片段")
     parser.set_defaults(engine="ollama")
     args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error("--port 請輸入 0 到 65535 之間的整數。")
     if args.server == "desktop" and args.host != "127.0.0.1":
         parser.error("桌機模式使用 127.0.0.1。對外部署時請使用 --server waitress。")
     try:

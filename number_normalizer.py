@@ -107,6 +107,9 @@ def _chinese_number(text: str) -> Decimal | None:
     for match in re.finditer(r"[萬億兆]", text):
         scale = _LARGE[match[0]]
         section = _chinese_section(text[previous_end:match.start()])
+        # 金額為零時仍可能附上量級，例如「零萬元」。
+        if section == 0 and not previous_end and match.end() == len(text):
+            return Decimal(0)
         if section is None or not 0 < section < last_scale // scale or (previous_end and scale >= last_scale):
             return None
         if section != section.to_integral_value() and match.end() != len(text):
