@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>TW_Ragsheid | Government Document Q&amp;A</title>
+  <style>
+    :root { color-scheme: light; --paper: #f5f3ec; --white: #fffef9; --ink: #183029; --muted: #52645a; --line: #d7ded1; --accent: #245944; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, 'Microsoft JhengHei', sans-serif; }
+    header { border-bottom: 1px solid var(--line); background: var(--white); }
+    header div, main { width: min(100% - 2.25rem, 49rem); margin-inline: auto; }
+    header div { display: flex; align-items: center; gap: .7rem; padding-block: .9rem; font-weight: 700; }
+    header span { width: .8rem; height: .8rem; background: var(--accent); border-radius: 50%; box-shadow: 0 0 0 .22rem #dbe6d7; }
+    main { padding-block: clamp(2.7rem, 8vw, 6rem) 3rem; }
+    h1 { font: 600 clamp(2.3rem, 6vw, 4.25rem)/1.02 Georgia, serif; letter-spacing: -.05em; margin: 0 0 1rem; }
+    main > p { color: var(--muted); max-width: 39rem; margin: 0 0 1.45rem; }
+    form, #result { background: var(--white); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 3vw, 1.7rem); }
+    label, h2 { display: block; font-size: 1.025rem; font-weight: 700; margin: 0 0 .6rem; }
+    textarea { display: block; width: 100%; border: 1px solid #a4b3a7; padding: .75rem .9rem; border-radius: .6rem; color: var(--ink); background: #fff; font: inherit; min-height: 5rem; resize: vertical; }
+    textarea:focus, button:focus-visible, a:focus-visible { outline: .16rem solid #40806a; outline-offset: .15rem; }
+    button { cursor: pointer; color: var(--ink); font: inherit; }
+    #submit { margin-top: .9rem; border: 0; border-radius: .55rem; padding: .62rem 1.15rem; background: var(--accent); color: white; font-weight: 650; }
+    #submit:disabled { cursor: wait; opacity: .7; }
+    #examples { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+    #examples button { border: 1px solid var(--line); border-radius: 10rem; padding: .28rem .7rem; background: #edf2e9; text-align: left; }
+    #examples button:hover { background: #dcebdc; }
+    #result { margin-top: 1rem; min-height: 7rem; overflow-wrap: anywhere; }
+    #result p { margin: .35rem 0; }
+    #value { font-weight: 700; font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.2; }
+    #dataset, #note { color: var(--muted); font-size: .9rem; }
+    #dataset { margin: .9rem 0 0; }
+    #sources { margin: 1rem 0 0; padding: 0; list-style: none; }
+    #sources li { border-top: 1px solid var(--line); padding: .65rem 0; }
+    #sources p { color: var(--muted); }
+    a { color: var(--accent); }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <header><div><span aria-hidden="true"></span>TW_Ragsheid</div></header>
+  <main>
+    <h1>Government Document Q&amp;A</h1>
+    <p>Ask a question in Traditional Chinese and see the documents behind the answer. You can also check how a number is normalized.</p>
+    <form id="query-form">
+      <label for="query">Number or question</label>
+      <textarea id="query" name="query" maxlength="400" placeholder="例如：台灣第一次總統直選" required></textarea>
+      <button id="submit" type="submit">Submit</button>
+      <div id="examples" aria-label="Examples">
+        <button type="button" data-query="壹萬貳仟元" lang="zh-Hant">壹萬貳仟元</button>
+      </div>
+    </form>
+    <p id="dataset"></p>
+    <section id="result" aria-live="polite" hidden>
+      <h2 id="result-title">Result</h2>
+      <p id="value"></p>
+      <p id="note"></p>
+      <ul id="sources" aria-label="Source documents"></ul>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('query-form');
+    const input = document.getElementById('query');
+    const submit = document.getElementById('submit');
+    const result = document.getElementById('result');
+    const resultTitle = document.getElementById('result-title');
+    const value = document.getElementById('value');
+    const note = document.getElementById('note');
+    const sources = document.getElementById('sources');
+    const datasetInfo = document.getElementById('dataset');
+    const examples = document.getElementById('examples');
+
+    function displayNumber(number) {
+      return number.unit === 'percent' ? `${number.value}%`
+        : number.unit === 'number' ? number.value : `${number.value} ${number.unit}`;
+    }
+
+    function showSources(entries) {
+      // 來源原文以純文字顯示。每筆結果都可以點回政府網站查證。
+      for (const entry of entries) {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        const quote = document.createElement('p');
+        link.href = entry.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = entry.title;
+        quote.lang = 'zh-Hant';
+        quote.textContent = entry.quote;
+        item.append(link, quote);
+        sources.append(item);
+      }
+    }
+
+    async function check(query) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 45000);
+      submit.disabled = true;
+      result.hidden = false;
+      resultTitle.textContent = 'Result';
+      value.textContent = 'Checking…';
+      note.textContent = '';
+      sources.replaceChildren();
+      try {
+        const response = await fetch('/ask', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }),
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The check failed.');
+        if (data.mode === 'number') {
+          resultTitle.textContent = 'Normalized number';
+          value.textContent = displayNumber(data.normalized);
+        } else if (data.mode === 'answer') {
+          resultTitle.textContent = 'Verified answer';
+          value.textContent = data.answer;
+          note.textContent = data.substituted
+            ? `${data.event} · ${data.date} · A conflicting passage was replaced with verified evidence.`
+            : `${data.event} · ${data.date} · Verified against the reference sources.`;
+        } else if (data.mode === 'conflict') {
+          value.textContent = 'Sources disagree';
+          note.textContent = 'The source dates differ. Review the excerpts below.';
+        } else {
+          value.textContent = 'Insufficient evidence';
+          note.textContent = 'Try one of the sample questions or enter an unambiguous number.';
+        }
+        showSources(data.sources || []);
+      } catch (error) {
+        value.textContent = 'Could not check';
+        note.textContent = error.name === 'AbortError' ? 'The request timed out. Please try again.' : error.message;
+      } finally {
+        clearTimeout(timeout);
+        submit.disabled = false;
+      }
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (input.value.trim()) check(input.value.trim());
+    });
+    examples.addEventListener('click', (event) => {
+      const query = event.target.dataset.query;
+      if (query && !submit.disabled) {
+        input.value = query;
+        form.requestSubmit();
+      }
+    });
+    fetch('/api/status').then((response) => {
+      if (!response.ok) throw new Error('Could not load example questions.');
+      return response.json();
+    }).then((data) => {
+      for (const question of data.examples) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.lang = 'zh-Hant';
+        button.dataset.query = question;
+        button.textContent = question;
+        examples.append(button);
+      }
+      const readers = { ollama: 'Local AI (Ollama)', openai: 'OpenAI', local: 'Offline rules' };
+      datasetInfo.textContent = `TW_Ragsheid ${data.version} · ${data.passages} source excerpts · ${readers[data.reader]}`;
+    }).catch(() => { datasetInfo.textContent = 'Document status unavailable.'; });
+  </script>
+</body>
+</html>
